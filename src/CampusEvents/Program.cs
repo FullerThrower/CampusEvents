@@ -1,4 +1,5 @@
 using CampusEvents.Data;
+using CampusEvents.Models;
 using Microsoft.EntityFrameworkCore;
 
 // Services registration
@@ -44,7 +45,36 @@ if (app.Environment.IsDevelopment())
 	var context = scope.ServiceProvider.GetRequiredService<ApplicationDbContext>();
 	var timeProvider = scope.ServiceProvider.GetRequiredService<TimeProvider>();
 	await DbInitializer.SeedAsync(context, timeProvider);
+
+	// TEMPORARY practice data (remove after manual verification)
+	var academicId = await context.Categories
+		.Where(category => category.Name == "Academic")
+		.Select(category => category.Id)
+		.SingleAsync();
+
+	if (!await context.Events.AnyAsync(eventItem => eventItem.Title == "Pagination Practice Workshop 01"))
+	{
+		var createdAt = timeProvider.GetLocalNow().DateTime;
+		var practiceEvents = new List<Event>();
+
+		for (var number = 1; number <= 52; number++)
+		{
+			var start = createdAt.Date.AddDays(20 + (number - 1) / 2).AddHours(14);
+
+			practiceEvents.Add(new Event
+			{
+				Title = $"Pagination Practice Workshop {number:00}",
+				Description = "A Development Event for testing paginated results.",
+				Location = "Learning Commons", StartDateTime = start, EndDateTime = start.AddHours(2), Capacity = 30,
+				Status = EventStatus.Published, CreatedAt = createdAt, CategoryId = academicId, OrganizerId = "seed-organizer-001"
+			});
+		}
+
+		context.Events.AddRange(practiceEvents);
+		await context.SaveChangesAsync();
+	}
 }
 
 app.Run();
 
+public partial class Program { }
