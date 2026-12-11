@@ -106,3 +106,4 @@ The Campus Events Management System is deployed to Azure App Service
 and connected to Azure SQL Database.
 
 [Open CampusEvents](https://campusevents-neithan-eqh5bggmf3evbbdr.chilecentral-01.azurewebsites.net)
+- [Lesson 10 deployment verification](docs/lesson-10-traceability.md)

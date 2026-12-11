@@ -178,3 +178,4 @@ Administrator account currently exist.
 An approved production Administrator bootstrap procedure
 is required before completing Organizer and Administrator
 acceptance tests.
+See the Lesson 10 traceability record for the latest successful Azure deployment, dependency audit and regression evidence.
