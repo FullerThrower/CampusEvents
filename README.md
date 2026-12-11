@@ -99,3 +99,10 @@ Run from a reviewed revision and stop if any earlier step fails. Generated artif
 - [Production readiness](docs/Production-Readiness.md)
 - [Operations SOP](docs/Operations-SOP.md)
 - [Recovery and incident response](docs/Recovery-and-Incident-Response.md)
+
+## Live Deployment
+
+The Campus Events Management System is deployed to Azure App Service
+and connected to Azure SQL Database.
+
+[Open CampusEvents](https://campusevents-neithan-eqh5bggmf3evbbdr.chilecentral-01.azurewebsites.net)

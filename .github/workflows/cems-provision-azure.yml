@@ -1,0 +1,127 @@
+# Lesson 10 candidate workflow for the existing CEMS environment.
+# Manual only. Preview first; apply only with documented approval and matching parameters.
+name: CEMS Infrastructure
+
+on:
+  workflow_dispatch:
+    inputs:
+      apply:
+        description: Apply the reviewed plan to the existing approved resources
+        type: boolean
+        default: false
+      reviewed_commit:
+        description: Full SHA of the reviewed preview (required for apply)
+        type: string
+        required: false
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cems-infrastructure
+  cancel-in-progress: false
+
+jobs:
+  provision:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: infrastructure
+    permissions:
+      contents: read
+      id-token: write
+
+    steps:
+      - uses: actions/checkout@v7
+      - uses: azure/login@v3
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Validate and preview existing infrastructure
+        shell: bash
+        env:
+          RG: ${{ vars.AZURE_RESOURCE_GROUP }}
+          APP: ${{ vars.AZURE_WEBAPP_NAME }}
+          PLAN: ${{ vars.AZURE_APP_SERVICE_PLAN }}
+          SQL: ${{ vars.AZURE_SQL_SERVER }}
+          DB: ${{ vars.AZURE_SQL_DATABASE }}
+          ADMIN: ${{ vars.SQL_ADMIN_NAME }}
+          RUNTIME: ${{ vars.AZURE_WINDOWS_RUNTIME }}
+          SQL_PASSWORD: ${{ secrets.SQL_ADMIN_PASSWORD }}
+          APPLY: ${{ inputs.apply }}
+          REVIEWED_COMMIT: ${{ inputs.reviewed_commit }}
+        run: |
+          set -euo pipefail
+          : "${RG:?}" "${APP:?}" "${PLAN:?}" "${SQL:?}" "${DB:?}" "${ADMIN:?}" "${RUNTIME:?}" "${SQL_PASSWORD:?}"
+
+          if [[ "$APPLY" == true && "$REVIEWED_COMMIT" != "$GITHUB_SHA" ]]; then
+            echo "Apply requires the full SHA of the reviewed preview."
+            exit 1
+          fi
+
+          # Fail closed if any name points to a missing resource.
+          # This workflow reconciles the existing environment, not a second one.
+          az group show --name "$RG" --query id -o tsv
+          plan_id=$(az appservice plan show -g "$RG" -n "$PLAN" --query id -o tsv)
+          linked_plan=$(az webapp show -g "$RG" -n "$APP" --query serverFarmId -o tsv)
+          [[ -n "$plan_id" && "${plan_id,,}" == "${linked_plan,,}" ]]
+          [[ "$(az appservice plan show -g "$RG" -n "$PLAN" --query sku.name -o tsv)" == F1 ]]
+          [[ "$(az sql server show -g "$RG" -n "$SQL" --query administratorLogin -o tsv)" == "$ADMIN" ]]
+          db_id=$(az sql db show -g "$RG" -s "$SQL" -n "$DB" --query id -o tsv)
+          [[ -n "$db_id" ]]
+          free_enabled=$(az resource show --ids "$db_id" --api-version 2024-05-01-preview --query properties.useFreeLimit -o tsv)
+          [[ "${free_enabled,,}" == true ]]
+          [[ "$(az resource show --ids "$db_id" --api-version 2024-05-01-preview --query properties.freeLimitExhaustionBehavior -o tsv)" == AutoPause ]]
+
+          export WEB_LOCATION="$(az appservice plan show -g "$RG" -n "$PLAN" --query location -o tsv)"
+          export SQL_LOCATION="$(az sql server show -g "$RG" -n "$SQL" --query location -o tsv)"
+          : "${WEB_LOCATION:?}" "${SQL_LOCATION:?}"
+
+          # Keep the SQL administrator password out of command arguments and logs.
+          umask 077
+          params=$(mktemp)
+          preview=$(mktemp)
+          trap 'rm -f "$params" "$preview"' EXIT
+          python3 - "$params" <<'PY'
+          import json, os, sys
+          names = {
+              "appName": "APP", "planName": "PLAN",
+              "webLocation": "WEB_LOCATION", "sqlLocation": "SQL_LOCATION",
+              "sqlServerName": "SQL", "sqlAdminName": "ADMIN",
+              "sqlAdminPassword": "SQL_PASSWORD", "databaseName": "DB",
+              "windowsRuntime": "RUNTIME"
+          }
+          with open(sys.argv[1], "w", encoding="utf-8") as f:
+              json.dump({
+                  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+                  "contentVersion": "1.0.0.0",
+                  "parameters": {key: {"value": os.environ[env]} for key, env in names.items()}
+              }, f)
+          PY
+
+          az bicep build --file infrastructure/main.bicep
+          args=(--resource-group "$RG" --template-file infrastructure/main.bicep
+            --parameters "@$params")
+
+          az deployment group validate "${args[@]}" --output none
+          az deployment group what-if "${args[@]}" --mode Incremental \
+            --result-format ResourceIdOnly --no-pretty-print -o json > "$preview"
+
+          # Print only resource identifiers and change types, never payloads.
+          jq -r '.changes[] | [.changeType, .resourceId] | @tsv' "$preview"
+          echo "Infrastructure preview commit: $GITHUB_SHA" >> "$GITHUB_STEP_SUMMARY"
+
+          if [[ "$APPLY" == true ]]; then
+            # Reapplying existing resources may modify settings: approval still required.
+            # Do not create, delete or apply an unanalysed resource.
+            if ! jq -e '.changes | type == "array" and all(.[]; (.changeType == "Modify" or .changeType == "NoChange" or .changeType == "Ignore"))' "$preview" >/dev/null; then
+              echo "Unexpected resource change; stop and review."
+              exit 1
+            fi
+            az deployment group create "${args[@]}" --mode Incremental --output none
+            echo "Approved infrastructure apply completed." >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "Preview only; no infrastructure apply executed." >> "$GITHUB_STEP_SUMMARY"
+          fi

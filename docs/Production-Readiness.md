@@ -159,3 +159,22 @@ Sources: supplied terminal transcripts Pasted text(10).txt and Pasted text (2)(2
 After stopping the isolated run, the transcript shows clearing ASPNETCORE_ENVIRONMENT, DOTNET_ENVIRONMENT and ConnectionStrings__DefaultConnection, and a successful solution build (2.5 s). A subsequent normal launch using the https profile reported Development and listened on https://localhost:7205 and http://localhost:5218. Observed normal requests: Home 200, Events 200 (107.3811 ms server-side), Privacy 200 (10.9769 ms server-side), and HTTP-to-HTTPS 307. Normal operation was restored. Source cleanup is supported by successful Home requests; the supplied git diff was paginated/truncated, so a final unpaginated diff inspection and confirmation that the temporary throw is absent are outstanding.
 
 E9c cleanup status is superseded by these observations. A 429 request and dedicated log redaction checks remain unverified. These isolated local timings are not the prescribed repeatable performance test. The successful build is not a substitute for a fresh explicit vulnerable-package audit, regression run or release verification of the final revision.
+
+### Production Administrator Bootstrap
+
+Status: BLOCKED — Course approval pending.
+
+The application is successfully deployed to Azure App
+Service and connected to Azure SQL Database.
+
+Public catalog access, account registration, login,
+logout, Participant access, and elevated authorization
+restrictions were verified successfully.
+
+The Development-only Identity seeder remains disabled
+in Production. No elevated Identity roles or initial
+Administrator account currently exist.
+
+An approved production Administrator bootstrap procedure
+is required before completing Organizer and Administrator
+acceptance tests.
