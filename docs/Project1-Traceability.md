@@ -152,3 +152,7 @@ The Development-only seed path was not enabled on the public host. A standalone 
 - Publish the repository only after hygiene review, verify public clone and both public/unlisted videos in a signed-out browser, review/correct selectable closed captions, and submit the three links.
 
 Final local verification - 2026-12-11: Three projects restored and built successfully. No vulnerable packages reported. All 79 tests passed, zero failed, zero skipped, in 273.9 seconds.
+
+Final redeployment verification - 2026-12-11
+CI/CD run 48734548456 succeeded for commit 73f3046. CI completed in 7m43s and deployment completed in 36s.
+AC-008 VERIFIED: After redeployment, all 13 upcoming published Events remained available. Event 3 retained its registration, capacity of 1, current registrations of 1, remaining capacity of 0, and original registration timestamp.
